@@ -39,6 +39,7 @@ const MOCK_USERS = [
     email: 'tienda@cercaprecio.com',
     password: '123456',
     role: 'store',
+    storeId: 'supermercado-norte',
     profile: {
       storeName: 'Supermercado Norte',
       avatar: '🏪',
@@ -73,7 +74,7 @@ function pickProfile(role, source) {
 // Arma la sesión a partir de los datos base del usuario + los cambios guardados del perfil
 function buildSession(base, overrides = {}) {
   const profile = { ...base.profile, ...overrides }
-  const session = { email: base.email, role: base.role, ...profile }
+  const session = { email: base.email, role: base.role, storeId: base.storeId, ...profile }
   session.name = base.role === 'store' ? profile.storeName : profile.name
   return session
 }
@@ -135,8 +136,15 @@ export function AuthProvider({ children }) {
     return { ok: true, user: next }
   }
 
+  // Datos públicos de una tienda (si es una tienda con cuenta); null si solo existe como oferta
+  const getStoreProfile = (storeId) => {
+    const base = MOCK_USERS.find((u) => u.role === 'store' && u.storeId === storeId)
+    if (!base) return null
+    return buildSession(base, readProfiles()[base.email] || {})
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, updateProfile }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, updateProfile, getStoreProfile }}>
       {children}
     </AuthContext.Provider>
   )

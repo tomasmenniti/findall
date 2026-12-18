@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useProducts } from '../hooks/useProducts'
+import { FavoritesTab, RatingsTab, useActivityCounts } from '../components/ConsumerActivity'
 
 const AVATARS = {
   consumer: ['👤', '🧑', '👩', '👨', '🧓', '🧑‍🍳', '🛒', '🌟'],
@@ -86,6 +87,12 @@ export default function Profile() {
   const { products, renameStoreForOwner, userLocation, requestLocation } = useProducts()
 
   const isStore = user.role === 'store'
+  const counts = useActivityCounts()
+  const [params, setParams] = useSearchParams()
+  // Los consumidores tienen 3 pestañas: Perfil · Favoritos · Calificaciones
+  const requestedTab = params.get('tab')
+  const tab = !isStore && ['favoritos', 'calificaciones'].includes(requestedTab) ? requestedTab : 'perfil'
+  const goTab = (next) => setParams(next === 'perfil' ? {} : { tab: next })
   const [editing, setEditing] = useState(false)
   const [form, setForm] = useState(() => toForm(user))
   const [errors, setErrors] = useState({})
@@ -171,10 +178,12 @@ export default function Profile() {
         <div>
           <h1 className="page-title">Mi perfil</h1>
           <p className="page-subtitle">
-            {isStore ? 'Datos públicos de tu tienda' : 'Tus datos y preferencias de búsqueda'}
+            {isStore
+              ? 'Datos públicos de tu tienda'
+              : 'Tus datos, favoritos y calificaciones'}
           </p>
         </div>
-        {!editing && (
+        {!editing && tab === 'perfil' && (
           <button type="button" className="btn btn-primary btn-sm" onClick={startEdit}>
             ✏️ Editar perfil
           </button>
@@ -199,6 +208,28 @@ export default function Profile() {
         </div>
       </div>
 
+      {!isStore && (
+        <nav className="profile-tabs" role="tablist" aria-label="Secciones del perfil">
+          {[
+            { id: 'perfil', label: 'Perfil' },
+            { id: 'favoritos', label: 'Favoritos', count: counts.favorites },
+            { id: 'calificaciones', label: 'Calificaciones', count: counts.ratings }
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`profile-tab${tab === t.id ? ' active' : ''}`}
+              onClick={() => goTab(t.id)}
+            >
+              {t.label}
+              {t.count > 0 && <span className="profile-tab-count">{t.count}</span>}
+            </button>
+          ))}
+        </nav>
+      )}
+
       {isStore && !editing && (
         <div className="profile-stats">
           <div className="profile-stat">
@@ -213,7 +244,11 @@ export default function Profile() {
         </div>
       )}
 
-      {!editing ? (
+      {tab === 'favoritos' ? (
+        <FavoritesTab />
+      ) : tab === 'calificaciones' ? (
+        <RatingsTab />
+      ) : !editing ? (
         <>
           {isStore ? (
             <>

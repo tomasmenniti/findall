@@ -55,6 +55,7 @@ export default function Publish() {
       price: priceNum,
       category,
       store: store.trim() || user?.storeName || 'Mi tienda',
+      storeId: user?.storeId || null,
       lat: finalLat,
       lng: finalLng,
       ownerEmail: user?.email || null

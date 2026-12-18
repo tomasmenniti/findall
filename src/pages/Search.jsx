@@ -1,8 +1,10 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useProducts } from '../hooks/useProducts'
-import { normalizeText } from '../data/mockProducts'
+import { storeIdOf } from '../lib/catalog'
 import ProductCard from '../components/ProductCard'
+import { PromoStrip } from '../components/PromoPanel'
 
 const PRICE_OPTIONS = [
   { value: 2000, label: 'Hasta $2.000' },
@@ -27,8 +29,13 @@ const SORT_OPTIONS = [
 export default function Search() {
   const { user } = useAuth()
   const { searchProducts, locationStatus, requestLocation, userLocation } = useProducts()
-  const [query, setQuery] = useState('')
-  const [submittedQuery, setSubmittedQuery] = useState('')
+  // La búsqueda vive en la URL (?q=) para poder enlazarla desde promociones y perfil
+  const [params, setParams] = useSearchParams()
+  const submittedQuery = params.get('q') || ''
+  const [query, setQuery] = useState(submittedQuery)
+  useEffect(() => {
+    setQuery(submittedQuery)
+  }, [submittedQuery])
   const [maxPrice, setMaxPrice] = useState(20000)
   const [maxDistance, setMaxDistance] = useState(
     DISTANCE_OPTIONS.some((o) => o.value === user?.radiusKm) ? user.radiusKm : 15
@@ -46,33 +53,15 @@ export default function Search() {
     [searchProducts, submittedQuery, maxPrice, maxDistance, sortBy]
   )
 
-  // Compara cada oferta con las demás del mismo producto (entre los resultados visibles)
-  const deals = useMemo(() => {
-    const keyOf = (p) => p.group || normalizeText(p.name)
-    const lowest = new Map()
-    const count = new Map()
-    results.forEach((p) => {
-      const k = keyOf(p)
-      lowest.set(k, Math.min(lowest.get(k) ?? Infinity, p.price))
-      count.set(k, (count.get(k) || 0) + 1)
-    })
-    const map = new Map()
-    results.forEach((p) => {
-      const k = keyOf(p)
-      if (count.get(k) < 2) return
-      map.set(p.id, { isBest: p.price === lowest.get(k), diff: p.price - lowest.get(k) })
-    })
-    return map
-  }, [results])
-
   const handleSearch = (e) => {
     e.preventDefault()
-    setSubmittedQuery(query.trim())
+    const q = query.trim()
+    setParams(q ? { q } : {})
   }
 
   const clearSearch = () => {
     setQuery('')
-    setSubmittedQuery('')
+    setParams({})
   }
 
   const locationLabel = () => {
@@ -89,26 +78,28 @@ export default function Search() {
 
   return (
     <section className="home-section">
-      <header className="page-header">
-        <h1 className="page-title">Inicio</h1>
-        <p className="page-subtitle">Ofertas cerca de vos</p>
-      </header>
-
-      <form className="search-box" onSubmit={handleSearch}>
-        <div className="search-input-wrap">
-          <svg
-            className="search-icon"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3-3" />
+      {/* Barra superior: ubicación + actualizar (reemplaza el título de la página) */}
+      <div className="home-topbar">
+        <span className="location-text">
+          <span aria-hidden="true">📍</span> {locationLabel()}
+        </span>
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={requestLocation}
+          aria-label="Actualizar ubicación"
+          title="Actualizar ubicación"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M23 4v6h-6" />
+            <path d="M1 20v-6h6" />
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
           </svg>
+        </button>
+      </div>
+
+      <form className="search-box" onSubmit={handleSearch} role="search">
+        <div className="search-input-wrap">
           <input
             type="search"
             value={query}
@@ -117,14 +108,17 @@ export default function Search() {
             aria-label="Buscar productos"
           />
           {query && (
-            <button type="button" className="search-clear" onClick={clearSearch} aria-label="Limpiar">
+            <button type="button" className="search-clear" onClick={clearSearch} aria-label="Limpiar búsqueda">
               ×
             </button>
           )}
+          <button type="submit" className="search-submit" aria-label="Buscar" title="Buscar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+          </button>
         </div>
-        <button type="submit" className="btn btn-primary">
-          Buscar
-        </button>
       </form>
 
       {/* Filtros en línea — estilo botón ghost */}
@@ -178,25 +172,8 @@ export default function Search() {
         </label>
       </div>
 
-      {/* Ubicación debajo de filtros — botón solo ícono */}
-      <div className="location-bar">
-        <span className="location-text">
-          <span aria-hidden="true">📍</span> {locationLabel()}
-        </span>
-        <button
-          type="button"
-          className="btn-icon"
-          onClick={requestLocation}
-          aria-label="Actualizar ubicación"
-          title="Actualizar ubicación"
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M23 4v6h-6" />
-            <path d="M1 20v-6h6" />
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-          </svg>
-        </button>
-      </div>
+      {/* Promociones (solo pantallas sin panel derecho): debajo de filtros, arriba de la ubicación */}
+      <PromoStrip />
 
       {results.length === 0 ? (
         <div className="empty-state">
@@ -228,7 +205,11 @@ export default function Search() {
           </p>
           <div className="results">
             {results.map((p) => (
-              <ProductCard key={p.id} product={p} deal={deals.get(p.id)} />
+              <ProductCard
+                key={p.id}
+                product={p}
+                to={`/tienda/${storeIdOf(p)}?tab=productos&p=${encodeURIComponent(p.id)}`}
+              />
             ))}
           </div>
         </>

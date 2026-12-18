@@ -1,10 +1,12 @@
-import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
 import { INITIAL_PRODUCTS, normalizeText } from '../data/mockProducts'
+import { isPromoActive, withPromo } from '../lib/promo'
+import { storeIdOf } from '../lib/catalog'
 
 const ProductsContext = createContext(null)
 
 // Subir esta versión fuerza a actualizar los productos mock guardados en el navegador
-const DATA_VERSION = '3'
+const DATA_VERSION = '4'
 const DATA_VERSION_KEY = 'cercaprecio_products_version'
 
 function haversine(lat1, lon1, lat2, lon2) {
@@ -39,7 +41,16 @@ export function ProductsProvider({ children }) {
         // Productos mock: se actualizan a la última versión del catálogo (nombre, foto, código)
         if (version !== DATA_VERSION && mockById.has(p.id)) {
           const fresh = mockById.get(p.id)
-          return { ...p, name: fresh.name, group: fresh.group, price: fresh.price, barcode: fresh.barcode, image: fresh.image }
+          return {
+            ...p,
+            name: fresh.name,
+            group: fresh.group,
+            price: fresh.price,
+            barcode: fresh.barcode,
+            image: fresh.image,
+            storeId: fresh.storeId,
+            promo: fresh.promo || null
+          }
         }
         // Productos viejos: se descartan las imágenes aleatorias (picsum) o ilustraciones guardadas
         if (p.image && (p.image.includes('picsum.photos') || p.image.startsWith('/images/products/'))) {
@@ -120,6 +131,28 @@ export function ProductsProvider({ children }) {
     [products, persist]
   )
 
+  // Promociones pagas (el cobro es simulado)
+  const startPromotion = useCallback(
+    (id, { discountPct, days, cost }) => {
+      const until = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+      persist(
+        products.map((p) =>
+          p.id === id
+            ? { ...p, promo: { discountPct, days, cost, startedAt: new Date().toISOString(), until } }
+            : p
+        )
+      )
+    },
+    [products, persist]
+  )
+
+  const stopPromotion = useCallback(
+    (id) => {
+      persist(products.map((p) => (p.id === id ? { ...p, promo: null } : p)))
+    },
+    [products, persist]
+  )
+
   const removeProduct = useCallback(
     (id) => {
       persist(products.filter((p) => p.id !== id))
@@ -135,7 +168,7 @@ export function ProductsProvider({ children }) {
         if (userLocation && p.lat != null && p.lng != null) {
           distance = haversine(userLocation.lat, userLocation.lng, p.lat, p.lng)
         }
-        return { ...p, distance }
+        return { ...withPromo(p), distance }
       })
 
       if (q) {
@@ -168,6 +201,44 @@ export function ProductsProvider({ children }) {
     [products, userLocation]
   )
 
+  // Productos de una tienda (con promos aplicadas y distancia en km)
+  const getStoreProducts = useCallback(
+    (storeId) =>
+      products
+        .filter((p) => storeIdOf(p) === storeId)
+        .map((p) => ({
+          ...withPromo(p),
+          distance:
+            userLocation && p.lat != null && p.lng != null
+              ? haversine(userLocation.lat, userLocation.lng, p.lat, p.lng)
+              : null
+        })),
+    [products, userLocation]
+  )
+
+  // Catálogo con precios promocionales aplicados (para favoritos, perfil, etc.)
+  const catalogProducts = useMemo(() => products.map(withPromo), [products])
+
+  // Productos con promoción activa, ordenados por descuento (para el panel derecho de Inicio)
+  const promoted = useMemo(() => {
+    const list = products
+      .filter((p) => isPromoActive(p))
+      .map((p) => {
+        const distance =
+          userLocation && p.lat != null && p.lng != null
+            ? haversine(userLocation.lat, userLocation.lng, p.lat, p.lng)
+            : null
+        return { ...withPromo(p), distance }
+      })
+      .sort((a, b) => b.promoPct - a.promoPct)
+    // Rotación diaria para repartir la visibilidad entre anunciantes
+    if (list.length > 1) {
+      const shift = new Date().getDate() % list.length
+      return [...list.slice(shift), ...list.slice(0, shift)]
+    }
+    return list
+  }, [products, userLocation])
+
   return (
     <ProductsContext.Provider
       value={{
@@ -178,6 +249,11 @@ export function ProductsProvider({ children }) {
         addProduct,
         removeProduct,
         renameStoreForOwner,
+        startPromotion,
+        stopPromotion,
+        catalogProducts,
+        getStoreProducts,
+        promoted,
         searchProducts
       }}
     >

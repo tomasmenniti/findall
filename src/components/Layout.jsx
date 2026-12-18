@@ -1,5 +1,6 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+import { PromoPanel } from './PromoPanel'
 
 const navItems = [
   {
@@ -16,23 +17,12 @@ const navItems = [
   {
     to: '/publicar',
     label: 'Publicar',
-    roles: ['consumer', 'store'],
+    // Solo las tiendas publican ofertas
+    roles: ['store'],
     icon: (
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9" />
         <path d="M12 8v8M8 12h8" />
-      </svg>
-    )
-  },
-  {
-    to: '/mis-publicaciones',
-    label: 'Mis publicaciones',
-    // Solo las tiendas tienen publicaciones propias para gestionar
-    roles: ['store'],
-    icon: (
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M20 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z" />
-        <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
       </svg>
     )
   },
@@ -52,6 +42,9 @@ const navItems = [
 export default function Layout() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // Tercer panel (promociones) solo en Inicio
+  const showPromoPanel = pathname === '/'
   const visibleItems = navItems.filter((item) => item.roles.includes(user?.role))
 
   const handleLogout = () => {
@@ -101,10 +94,11 @@ export default function Layout() {
       </aside>
 
       {/* Contenido principal */}
-      <div className="app-content">
+      <div className={`app-content${showPromoPanel ? ' has-aside' : ''}`}>
         <main className="main">
           <Outlet />
         </main>
+        {showPromoPanel && <PromoPanel />}
       </div>
 
       {/* Nav inferior solo mobile */}
