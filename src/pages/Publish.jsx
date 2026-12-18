@@ -37,8 +37,9 @@ export default function Publish() {
       return
     }
 
-    let finalLat = lat ? Number(lat) : userLocation?.lat
-    let finalLng = lng ? Number(lng) : userLocation?.lng
+    // Prioridad: coordenadas del formulario > ubicación guardada en el perfil de la tienda > ubicación actual
+    let finalLat = lat ? Number(lat) : user?.lat ?? userLocation?.lat
+    let finalLng = lng ? Number(lng) : user?.lng ?? userLocation?.lng
 
     if (finalLat == null || finalLng == null) {
       setFeedback({
@@ -156,11 +157,11 @@ export default function Publish() {
           </div>
         </div>
         <p className="hint">
-          Si dejás lat/lng vacíos se usa tu ubicación actual
-          {userLocation
-            ? ` (${userLocation.lat.toFixed(4)}, ${userLocation.lng.toFixed(4)})`
-            : ''}
-          .
+          {user?.lat != null && user?.lng != null
+            ? `Si dejás lat/lng vacíos se usa la ubicación de tu perfil (${user.lat}, ${user.lng}).`
+            : `Si dejás lat/lng vacíos se usa tu ubicación actual${
+                userLocation ? ` (${userLocation.lat.toFixed(4)}, ${userLocation.lng.toFixed(4)})` : ''
+              }.`}
         </p>
 
         <button type="submit" className="btn btn-primary btn-full" disabled={submitting}>

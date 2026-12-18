@@ -1,7 +1,11 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import { INITIAL_PRODUCTS } from '../data/mockProducts'
+import { INITIAL_PRODUCTS, normalizeText } from '../data/mockProducts'
 
 const ProductsContext = createContext(null)
+
+// Subir esta versión fuerza a actualizar los productos mock guardados en el navegador
+const DATA_VERSION = '3'
+const DATA_VERSION_KEY = 'cercaprecio_products_version'
 
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 6371
@@ -22,27 +26,39 @@ export function ProductsProvider({ children }) {
 
   useEffect(() => {
     const saved = localStorage.getItem('cercaprecio_products')
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved)
-        // Migrar productos viejos sin imagen
-        const migrated = parsed.map((p) =>
-          p.image
-            ? p
-            : {
-                ...p,
-                image: `https://picsum.photos/seed/${p.id || p.name}/200/200`
-              }
-        )
-        setProducts(migrated)
-        localStorage.setItem('cercaprecio_products', JSON.stringify(migrated))
-      } catch {
-        setProducts(INITIAL_PRODUCTS)
-        localStorage.setItem('cercaprecio_products', JSON.stringify(INITIAL_PRODUCTS))
-      }
-    } else {
-      setProducts(INITIAL_PRODUCTS)
-      localStorage.setItem('cercaprecio_products', JSON.stringify(INITIAL_PRODUCTS))
+    if (!saved) {
+      persistInitial(INITIAL_PRODUCTS)
+      return
+    }
+    try {
+      const parsed = JSON.parse(saved)
+      const mockById = new Map(INITIAL_PRODUCTS.map((p) => [p.id, p]))
+      const version = localStorage.getItem(DATA_VERSION_KEY)
+
+      const migrated = parsed.map((p) => {
+        // Productos mock: se actualizan a la última versión del catálogo (nombre, foto, código)
+        if (version !== DATA_VERSION && mockById.has(p.id)) {
+          const fresh = mockById.get(p.id)
+          return { ...p, name: fresh.name, group: fresh.group, price: fresh.price, barcode: fresh.barcode, image: fresh.image }
+        }
+        // Productos viejos: se descartan las imágenes aleatorias (picsum) o ilustraciones guardadas
+        if (p.image && (p.image.includes('picsum.photos') || p.image.startsWith('/images/products/'))) {
+          return { ...p, image: null }
+        }
+        return p
+      })
+
+      setProducts(migrated)
+      localStorage.setItem('cercaprecio_products', JSON.stringify(migrated))
+      localStorage.setItem(DATA_VERSION_KEY, DATA_VERSION)
+    } catch {
+      persistInitial(INITIAL_PRODUCTS)
+    }
+
+    function persistInitial(list) {
+      setProducts(list)
+      localStorage.setItem('cercaprecio_products', JSON.stringify(list))
+      localStorage.setItem(DATA_VERSION_KEY, DATA_VERSION)
     }
   }, [])
 
@@ -86,11 +102,20 @@ export function ProductsProvider({ children }) {
       const newProduct = {
         ...product,
         id,
-        image: product.image || `https://picsum.photos/seed/${id}/200/200`,
+        image: product.image || null,
         createdAt: new Date().toISOString()
       }
       persist([newProduct, ...products])
       return newProduct
+    },
+    [products, persist]
+  )
+
+  // Cuando una tienda cambia su nombre, se actualizan también sus publicaciones
+  const renameStoreForOwner = useCallback(
+    (ownerEmail, newName) => {
+      if (!ownerEmail || !newName) return
+      persist(products.map((p) => (p.ownerEmail === ownerEmail ? { ...p, store: newName } : p)))
     },
     [products, persist]
   )
@@ -104,7 +129,7 @@ export function ProductsProvider({ children }) {
 
   const searchProducts = useCallback(
     ({ query = '', maxPrice = Infinity, maxDistance = Infinity, sortBy = 'price' }) => {
-      const q = query.trim().toLowerCase()
+      const q = normalizeText(query.trim())
       let results = products.map((p) => {
         let distance = null
         if (userLocation && p.lat != null && p.lng != null) {
@@ -116,9 +141,9 @@ export function ProductsProvider({ children }) {
       if (q) {
         results = results.filter(
           (p) =>
-            p.name.toLowerCase().includes(q) ||
-            p.category.toLowerCase().includes(q) ||
-            p.store.toLowerCase().includes(q)
+            normalizeText(p.name).includes(q) ||
+            normalizeText(p.category).includes(q) ||
+            normalizeText(p.store).includes(q)
         )
       }
 
@@ -152,6 +177,7 @@ export function ProductsProvider({ children }) {
         requestLocation,
         addProduct,
         removeProduct,
+        renameStoreForOwner,
         searchProducts
       }}
     >

@@ -1,14 +1,8 @@
 import { useState, useMemo } from 'react'
+import { useAuth } from '../hooks/useAuth'
 import { useProducts } from '../hooks/useProducts'
+import { normalizeText } from '../data/mockProducts'
 import ProductCard from '../components/ProductCard'
-
-function formatPrice(n) {
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    maximumFractionDigits: 0
-  }).format(n)
-}
 
 const PRICE_OPTIONS = [
   { value: 2000, label: 'Hasta $2.000' },
@@ -31,11 +25,14 @@ const SORT_OPTIONS = [
 ]
 
 export default function Search() {
+  const { user } = useAuth()
   const { searchProducts, locationStatus, requestLocation, userLocation } = useProducts()
   const [query, setQuery] = useState('')
   const [submittedQuery, setSubmittedQuery] = useState('')
   const [maxPrice, setMaxPrice] = useState(20000)
-  const [maxDistance, setMaxDistance] = useState(15)
+  const [maxDistance, setMaxDistance] = useState(
+    DISTANCE_OPTIONS.some((o) => o.value === user?.radiusKm) ? user.radiusKm : 15
+  )
   const [sortBy, setSortBy] = useState('price')
 
   const results = useMemo(
@@ -48,6 +45,25 @@ export default function Search() {
       }),
     [searchProducts, submittedQuery, maxPrice, maxDistance, sortBy]
   )
+
+  // Compara cada oferta con las demás del mismo producto (entre los resultados visibles)
+  const deals = useMemo(() => {
+    const keyOf = (p) => p.group || normalizeText(p.name)
+    const lowest = new Map()
+    const count = new Map()
+    results.forEach((p) => {
+      const k = keyOf(p)
+      lowest.set(k, Math.min(lowest.get(k) ?? Infinity, p.price))
+      count.set(k, (count.get(k) || 0) + 1)
+    })
+    const map = new Map()
+    results.forEach((p) => {
+      const k = keyOf(p)
+      if (count.get(k) < 2) return
+      map.set(p.id, { isBest: p.price === lowest.get(k), diff: p.price - lowest.get(k) })
+    })
+    return map
+  }, [results])
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -212,7 +228,7 @@ export default function Search() {
           </p>
           <div className="results">
             {results.map((p) => (
-              <ProductCard key={p.id} product={p} />
+              <ProductCard key={p.id} product={p} deal={deals.get(p.id)} />
             ))}
           </div>
         </>

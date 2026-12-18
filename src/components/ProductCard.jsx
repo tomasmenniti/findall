@@ -1,10 +1,5 @@
-function formatPrice(n) {
-  return new Intl.NumberFormat('es-AR', {
-    style: 'currency',
-    currency: 'ARS',
-    maximumFractionDigits: 0
-  }).format(n)
-}
+import Price, { formatPrice } from './Price'
+import ProductImage from './ProductImage'
 
 function formatDistance(km) {
   if (km == null) return 'Dist. n/d'
@@ -12,49 +7,32 @@ function formatDistance(km) {
   return `${km.toFixed(1)} km`
 }
 
-const CATEGORY_EMOJI = {
-  Lácteos: '🥛',
-  Panadería: '🍞',
-  Almacén: '🛒',
-  Bebidas: '💧',
-  Frescos: '🥚',
-  Limpieza: '🧹',
-  Otros: '📦'
-}
-
-export default function ProductCard({ product, onDelete }) {
-  const emoji = CATEGORY_EMOJI[product.category] || '📦'
-
+// `deal` (opcional): { isBest: boolean, diff: number } comparación con otras ofertas del mismo producto
+export default function ProductCard({ product, onDelete, deal }) {
   return (
-    <article className="product-card">
+    <article className={`product-card${deal?.isBest ? ' is-best' : ''}`}>
       <div className="product-card-media">
-        {product.image ? (
-          <img
-            src={product.image}
-            alt=""
-            className="product-img"
-            loading="lazy"
-            onError={(e) => {
-              e.currentTarget.style.display = 'none'
-              e.currentTarget.nextSibling?.classList.remove('hidden')
-            }}
-          />
-        ) : null}
-        <div className={`product-img-fallback${product.image ? ' hidden' : ''}`} aria-hidden="true">
-          {emoji}
-        </div>
+        <ProductImage product={product} />
+        {deal?.isBest && <span className="best-ribbon">Mejor precio</span>}
       </div>
 
       <div className="product-card-body">
-        <div className="product-card-header">
-          <h3 className="product-name">{product.name}</h3>
-          <span className="product-price">{formatPrice(product.price)}</span>
-        </div>
+        <h3 className="product-name">{product.name}</h3>
         <div className="product-meta">
           <span>🏪 {product.store}</span>
           <span>📏 {formatDistance(product.distance)}</span>
+        </div>
+
+        <div className="product-card-footer">
+          <div className="product-price-block">
+            <Price value={product.price} />
+            {deal && !deal.isBest && deal.diff > 0 && (
+              <span className="price-diff">+{formatPrice(deal.diff)} vs. mejor precio</span>
+            )}
+          </div>
           <span className="badge">{product.category}</span>
         </div>
+
         {onDelete && (
           <div className="product-card-actions">
             <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(product.id)}>
